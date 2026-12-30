@@ -1,0 +1,68 @@
+# 삭제 계정/만료 session 정리. 기본 dry-run(AI_PURGE_APPLY=false). 자격은 scripts/lab/setup_purger.py로 운영자가 구성.
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: pai-purger-config, namespace: private-ai-lab}
+data:
+  AI_PURGE_APPLY: "false"
+  AI_PURGE_MAX_FRACTION: "0.5"
+  AI_PURGE_MAX_OWNERS: "20"
+  AI_SESSION_TTL_SECONDS: "86400"
+  AI_PURGER_CLIENT_ID: private-ai-purger
+  OIDC_TOKEN_URL: https://keycloak.private-ai-lab.svc:8443/realms/private-ai/protocol/openid-connect/token
+  OIDC_ADMIN_BASE: https://keycloak.private-ai-lab.svc:8443/admin/realms/private-ai
+  OIDC_CA_FILE: /etc/tls/ca.crt
+  PGHOST: pai-postgres.private-ai-lab.svc.cluster.local
+  PGPORT: "5432"
+  PGDATABASE: pai
+  PGUSER: pai_purger
+  PGSSLMODE: verify-full
+  PGSSLROOTCERT: /etc/tls/ca.crt
+  PGCONNECT_TIMEOUT: "5"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: pai-purger, namespace: private-ai-lab}
+spec:
+  schedule: "17 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata: {labels: {app: pai-purger}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: purger
+              image: ${ORCH_IMAGE}
+              command: [python, -m, private_ai.purge]
+              envFrom: [{configMapRef: {name: pai-purger-config}}]
+              env:
+                - name: AI_PURGER_CLIENT_SECRET
+                  valueFrom: {secretKeyRef: {name: pai-purger, key: client-secret}}
+                - name: PGPASSWORD
+                  valueFrom: {secretKeyRef: {name: pai-postgres, key: purger-password}}
+                - name: AI_AUDIT_SALT
+                  valueFrom: {secretKeyRef: {name: pai-audit, key: salt, optional: true}}
+              resources:
+                requests: {cpu: 50m, memory: 64Mi}
+                limits: {cpu: 500m, memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: [ALL]}
+              volumeMounts:
+                - {name: tls, mountPath: /etc/tls, readOnly: true}
+          volumes:
+            - name: tls
+              secret: {secretName: orchestrator-tls, items: [{key: ca.crt, path: ca.crt}]}

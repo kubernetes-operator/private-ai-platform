@@ -1,0 +1,10 @@
+# Target policy, not an implemented policy engine.
+mode: airgap
+cloud_llm: deny
+external_search: deny
+external_mcp: deny
+telemetry: deny
+raw_prompt_logging: deny
+unknown_plugins: deny
+user_data_scope: subject
+max_parallel_inference: 1

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1f2933">
+  <title>Private AI</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <!-- 로그인 화면 -->
+  <section id="login" class="center" hidden>
+    <div class="card">
+      <h1>Private AI</h1>
+      <p class="muted">사내 전용 AI. 대화는 본인만 볼 수 있습니다.</p>
+      <button id="login-btn" class="primary">로그인</button>
+      <p id="login-error" class="error" hidden></p>
+    </div>
+  </section>
+
+  <!-- 채팅 화면 -->
+  <div id="app" class="layout" hidden>
+    <aside id="sidebar">
+      <button id="new-chat" class="primary wide">+ 새 대화</button>
+      <nav id="sessions" aria-label="대화 목록"></nav>
+      <div class="side-foot">
+        <div id="who" class="muted small"></div>
+        <button id="install" class="link" hidden>앱으로 설치</button>
+        <button id="delete-data" class="link danger">내 대화 전체 삭제</button>
+        <button id="logout" class="link">로그아웃</button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button id="toggle-side" class="icon" aria-label="대화 목록">☰</button>
+        <span id="title">새 대화</span>
+        <span id="status" class="muted small"></span>
+      </header>
+      <div id="messages" aria-live="polite">
+        <div id="empty" class="center muted">무엇이든 물어보세요. 답변은 사내 GPU에서 생성됩니다.</div>
+      </div>
+      <form id="composer" autocomplete="off">
+        <label id="search-toggle" class="toggle small" hidden title="질문에서 IP·계정·이름·전화번호를 제거한 검색어만 외부 검색엔진으로 보냅니다">
+          <input type="checkbox" id="search"> 웹 검색
+        </label>
+        <textarea id="input" rows="1" maxlength="4000" placeholder="메시지 입력 (Enter 전송, Shift+Enter 줄바꿈)"></textarea>
+        <button id="send" class="primary" type="submit">전송</button>
+        <button id="stop" type="button" hidden>중지</button>
+      </form>
+      <p class="muted tiny center-text">AI 답변은 틀릴 수 있습니다. 중요한 내용은 확인하세요.</p>
+    </main>
+  </div>
+</body>
+</html>

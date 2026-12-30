@@ -1,0 +1,8 @@
+# LAB ONLY. 운영 환경에 적용 금지. 기존 Ollama(default ns)는 변경하지 않는다.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: private-ai-lab
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    app.kubernetes.io/part-of: private-ai-platform

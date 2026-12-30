@@ -1,0 +1,16 @@
+# EXAMPLE ONLY: inspect actual namespace/pod labels, ports, DNS and gateway routing first.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-allow-model
+  namespace: ai-core
+spec:
+  podSelector: {matchLabels: {app: ai-orchestrator}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ai-model}}
+          podSelector: {matchLabels: {app: ollama}}
+      ports: [{protocol: TCP, port: 11434}]
+# Add explicit allow rules for DNS, actual OIDC endpoint and Gateway proxy ingress.
+# Add matching model ingress restriction in its actual namespace after impact review.

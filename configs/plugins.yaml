@@ -1,0 +1,18 @@
+# Design contract; registry parser is not implemented yet.
+plugins:
+  - id: version
+    enabled: true
+    implementation: offline-snapshot
+    roles: [engineer, security-admin, system-admin]
+    network: none
+    data_classes: [public]
+    access: read-only
+  - id: web-search
+    enabled: false
+    network: dmz-only
+    data_classes: [public]
+    requires_approval: true
+  - id: mcp
+    enabled: false
+  - id: shell
+    enabled: false

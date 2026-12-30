@@ -1,0 +1,33 @@
+# 호스트: PUBLIC_HOST(Keycloak 로그인 주소) + EXTRA_HOSTS(같은 화면/API 보조 주소)
+# https://<도메인>/            → orchestrator(웹 화면 + API)
+# https://<도메인>/auth/realms/private-ai, /auth/resources → Keycloak(로그인만, /auth 제거 후 전달)
+# 그 외 /auth/*(관리 콘솔 /auth/admin, master realm 등)는 Keycloak으로 보내지 않는다 → orchestrator 404
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: pai-domain, namespace: private-ai-lab}
+spec:
+  parentRefs: ${HTTPS_PARENT_REFS}
+  hostnames: ${DOMAIN_HOSTS_JSON}
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /auth/realms/private-ai}}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /realms/private-ai}}
+      backendRefs: [{name: keycloak-gw, port: 8080}]
+    - matches: [{path: {type: PathPrefix, value: /auth/resources}}]
+      filters:
+        - type: URLRewrite
+          urlRewrite: {path: {type: ReplacePrefixMatch, replacePrefixMatch: /resources}}
+      backendRefs: [{name: keycloak-gw, port: 8080}]
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs: [{name: ai-orchestrator-gw, port: 8080}]
+---
+# http → https 리다이렉트(기존 http 리스너 사용, Gateway 변경 없음)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: {name: pai-domain-redirect, namespace: private-ai-lab}
+spec:
+  parentRefs: [{name: ${GATEWAY_NAME}, namespace: ${GATEWAY_NAMESPACE}, sectionName: http}]
+  hostnames: ${DOMAIN_HOSTS_JSON}
+  rules:
+    - filters: [{type: RequestRedirect, requestRedirect: {scheme: https, statusCode: 301}}]

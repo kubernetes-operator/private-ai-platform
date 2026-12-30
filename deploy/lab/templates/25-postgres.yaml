@@ -1,0 +1,95 @@
+# LAB ONLY PostgreSQL (세션 저장, RLS). 비밀번호 Secret(pai-postgres)은 운영자가 직접 생성한다.
+# 초기화 스크립트는 deploy/sql 과 동일(ConfigMap 생성: kustomization).
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: postgres-tls, namespace: private-ai-lab}
+spec:
+  secretName: postgres-tls
+  duration: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames: [pai-postgres, pai-postgres.private-ai-lab.svc, pai-postgres.private-ai-lab.svc.cluster.local]
+  issuerRef: {name: lab-ca, kind: Issuer}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: pai-postgres, namespace: private-ai-lab, labels: {app: pai-postgres}}
+spec:
+  serviceName: pai-postgres
+  replicas: 1
+  selector: {matchLabels: {app: pai-postgres}}
+  template:
+    metadata: {labels: {app: pai-postgres}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: postgres
+          image: ${POSTGRES_IMAGE}
+          args:
+            - -c
+            - ssl=on
+            - -c
+            - ssl_cert_file=/etc/tls/tls.crt
+            - -c
+            - ssl_key_file=/etc/tls/tls.key
+            - -c
+            - password_encryption=scram-sha-256
+            - -c
+            - log_statement=none
+            - -c
+            - log_min_error_statement=panic
+          env:
+            - {name: PGDATA, value: /var/lib/postgresql/data/pgdata}
+            - {name: POSTGRES_INITDB_ARGS, value: "--auth-host=scram-sha-256 --data-checksums"}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: pai-postgres, key: postgres-password}}
+            - name: PAI_APP_PASSWORD
+              valueFrom: {secretKeyRef: {name: pai-postgres, key: app-password}}
+            - name: PAI_PURGER_PASSWORD   # 신규 설치 시에만 사용(선택). 기존 DB는 setup_purger.py 마이그레이션
+              valueFrom: {secretKeyRef: {name: pai-postgres, key: purger-password, optional: true}}
+          ports: [{name: pg, containerPort: 5432}]
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            exec: {command: [pg_isready, -h, 127.0.0.1, -U, postgres]}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql/data}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+            - {name: tls, mountPath: /etc/tls, readOnly: true}
+            - {name: run, mountPath: /var/run/postgresql}
+      volumes:
+        - name: init
+          projected:
+            sources:
+              - configMap:
+                  name: pai-postgres-init
+                  items:
+                    - {key: 000_init_roles.sh, path: 000_init_roles.sh, mode: 0555}
+                    - {key: 001_sessions_rls.sql, path: schema/001_sessions_rls.sql}
+                    - {key: 002_purger.sql, path: schema/002_purger.sql}
+        - name: tls
+          secret: {secretName: postgres-tls, defaultMode: 0440}
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: pai-postgres, namespace: private-ai-lab}
+spec:
+  selector: {app: pai-postgres}
+  ports: [{name: pg, port: 5432, targetPort: 5432}]

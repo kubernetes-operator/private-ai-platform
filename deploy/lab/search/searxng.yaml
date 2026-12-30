@@ -1,0 +1,152 @@
+# 통제된 외부 검색(Mode B) 프록시: SearXNG. 별도 namespace, 인터넷 egress는 이 namespace만 허용(사설 대역 차단).
+# 입력: orchestrator만(민감어 제거된 검색어). secret_key는 Pod 시작 시 무작위 생성(Pod 밖으로 나가지 않음, 저장 안 함).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: private-ai-search
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    app.kubernetes.io/part-of: private-ai-platform
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: searxng-settings, namespace: private-ai-search}
+data:
+  settings.yml: |
+    use_default_settings:
+      engines:
+        keep_only: [duckduckgo, brave, bing, google]   # wikipedia/wikidata는 contact_url(운영자 연락처) 외부 전송을 요구해 제외
+    general:
+      instance_name: private-ai-search
+      enable_metrics: false
+    server:
+      secret_key: "__GENERATED_AT_START__"   # initContainer가 무작위 값으로 교체(사용자 직접 접속 없음 → 재시작 시 바뀌어도 무방)
+      limiter: false          # 내부 전용(orchestrator만 접근), valkey 불필요
+      public_instance: false
+      image_proxy: false
+      method: GET
+    search:
+      safe_search: 1
+      autocomplete: ""        # 자동완성으로 입력이 외부에 전송되지 않게
+      formats: [html, json]
+    ui:
+      static_use_hash: true
+    outgoing:
+      request_timeout: 3.0
+      max_request_timeout: 6.0
+      useragent_suffix: ""
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: searxng, namespace: private-ai-search, labels: {app: searxng}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: searxng}}
+  template:
+    metadata: {labels: {app: searxng}}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 977
+        runAsGroup: 977
+        fsGroup: 977
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: gen-settings
+          image: ${SEARXNG_IMAGE}
+          command: [/bin/sh, -c]
+          args:
+            - k=$(/usr/local/searxng/.venv/bin/python -c 'import secrets; print(secrets.token_hex(32))') &&
+              sed "s/__GENERATED_AT_START__/$k/" /config/settings.yml > /etc/searxng/settings.yml
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: settings-template, mountPath: /config, readOnly: true}
+            - {name: etc, mountPath: /etc/searxng}
+      containers:
+        - name: searxng
+          image: ${SEARXNG_IMAGE}
+          env:
+            - {name: SEARXNG_BASE_URL, value: "http://searxng.private-ai-search.svc.cluster.local:8080/"}
+            - {name: FORCE_OWNERSHIP, value: "false"}
+          ports: [{name: http, containerPort: 8080}]
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8080}
+            periodSeconds: 20
+            timeoutSeconds: 3
+          volumeMounts:
+            - {name: etc, mountPath: /etc/searxng}
+            - {name: cache, mountPath: /var/cache/searxng}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: settings-template
+          configMap: {name: searxng-settings}
+        - name: etc
+          emptyDir: {sizeLimit: 1Mi, medium: Memory}
+        - name: cache
+          emptyDir: {sizeLimit: 256Mi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: searxng, namespace: private-ai-search}
+spec:
+  selector: {app: searxng}
+  ports: [{name: http, port: 8080, targetPort: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny, namespace: private-ai-search}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: searxng-ingress-from-orchestrator, namespace: private-ai-search}
+spec:
+  podSelector: {matchLabels: {app: searxng}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: private-ai-lab}}
+          podSelector: {matchLabels: {app: ai-orchestrator}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+# 인터넷(80/443)만 허용. 사설/링크로컬/CGNAT 대역은 제외 → 검색 프록시를 통한 내부망 접근(SSRF) 차단
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: searxng-egress-internet, namespace: private-ai-search}
+spec:
+  podSelector: {matchLabels: {app: searxng}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10, 127.0.0.0/8]
+      ports: [{protocol: TCP, port: 443}, {protocol: TCP, port: 80}]
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: allow-nodelocal-dns, namespace: private-ai-search}
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host]
+      toPorts:
+        - ports: [{port: "53", protocol: UDP}, {port: "53", protocol: TCP}]

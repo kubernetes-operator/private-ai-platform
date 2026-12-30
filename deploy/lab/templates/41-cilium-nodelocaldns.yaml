@@ -1,0 +1,11 @@
+# Cilium 전용: Kubespray nodelocaldns(hostNetwork, ${NODELOCAL_DNS})는 'host' 엔티티라
+# 표준 NetworkPolicy ipBlock으로 허용되지 않는다. DNS 포트만 host 엔티티로 허용한다.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: {name: allow-nodelocal-dns, namespace: private-ai-lab}
+spec:
+  endpointSelector: {}
+  egress:
+    - toEntities: [host]
+      toPorts:
+        - ports: [{port: "53", protocol: UDP}, {port: "53", protocol: TCP}]

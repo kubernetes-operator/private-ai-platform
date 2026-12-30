@@ -1,0 +1,43 @@
+# Lab 전용 내부 CA (cert-manager). 개인키는 클러스터 Secret에만 존재하며 출력/반출하지 않는다.
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: lab-selfsigned, namespace: private-ai-lab}
+spec: {selfSigned: {}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: lab-ca, namespace: private-ai-lab}
+spec:
+  isCA: true
+  commonName: private-ai-lab-ca
+  secretName: lab-ca
+  duration: 2160h
+  privateKey: {algorithm: ECDSA, size: 256}
+  issuerRef: {name: lab-selfsigned, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Issuer
+metadata: {name: lab-ca, namespace: private-ai-lab}
+spec: {ca: {secretName: lab-ca}}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: keycloak-tls, namespace: private-ai-lab}
+spec:
+  secretName: keycloak-tls
+  duration: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames: [keycloak, keycloak.private-ai-lab.svc, keycloak.private-ai-lab.svc.cluster.local]
+  ipAddresses: [${LAB_HOST}]
+  issuerRef: {name: lab-ca, kind: Issuer}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: orchestrator-tls, namespace: private-ai-lab}
+spec:
+  secretName: orchestrator-tls
+  duration: 720h
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+  dnsNames: [ai-orchestrator, ai-orchestrator.private-ai-lab.svc, ai-orchestrator.private-ai-lab.svc.cluster.local]
+  ipAddresses: [${LAB_HOST}]
+  issuerRef: {name: lab-ca, kind: Issuer}

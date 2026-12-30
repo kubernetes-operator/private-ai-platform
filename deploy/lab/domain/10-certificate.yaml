@@ -1,0 +1,17 @@
+# 도메인 전용 인증서(기존 다중 사이트 인증서는 변경하지 않음). 기존 ClusterIssuer(Let's Encrypt, DNS-01) 사용.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata: {name: pai-domain-tls, namespace: private-ai-lab}
+spec:
+  secretName: pai-domain-tls
+  dnsNames: ${DOMAIN_HOSTS_JSON}
+  issuerRef: {kind: ClusterIssuer, name: ${CLUSTER_ISSUER}}
+  privateKey: {algorithm: ECDSA, size: 256, rotationPolicy: Always}
+---
+# 공용 Gateway(default)가 이 namespace의 인증서 Secret만 참조하도록 허용
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata: {name: gateway-to-pai-domain-tls, namespace: private-ai-lab}
+spec:
+  from: [{group: gateway.networking.k8s.io, kind: Gateway, namespace: ${GATEWAY_NAMESPACE}}]
+  to: [{group: "", kind: Secret, name: pai-domain-tls}]

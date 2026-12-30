@@ -1,0 +1,91 @@
+# 기본 차단 후 필요한 내부 흐름만 허용. 인터넷/외부 DNS 이외 egress 없음.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-all, namespace: private-ai-lab}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: allow-dns, namespace: private-ai-lab}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: keycloak-ingress, namespace: private-ai-lab}
+spec:
+  podSelector: {matchLabels: {app: keycloak}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8443}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: nginx-gateway}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orchestrator-ingress, namespace: private-ai-lab}
+spec:
+  podSelector: {matchLabels: {app: ai-orchestrator}}
+  policyTypes: [Ingress]
+  ingress:
+    - ports: [{protocol: TCP, port: 8443}]
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: nginx-gateway}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: orchestrator-egress, namespace: private-ai-lab}
+spec:
+  podSelector: {matchLabels: {app: ai-orchestrator}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: keycloak}}
+      ports: [{protocol: TCP, port: 8443}]
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: default}}
+          podSelector: {matchLabels: {app: gemma4-ollama}}
+      ports: [{protocol: TCP, port: 11434}]
+    - to:
+        - podSelector: {matchLabels: {app: pai-postgres}}
+      ports: [{protocol: TCP, port: 5432}]
+    - to:   # 통제된 웹 검색 프록시(SearXNG, 미설치 시 무의미)
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: private-ai-search}}
+          podSelector: {matchLabels: {app: searxng}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: postgres-ingress, namespace: private-ai-lab}
+spec:
+  podSelector: {matchLabels: {app: pai-postgres}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app: ai-orchestrator}}
+        - podSelector: {matchLabels: {app: pai-purger}}
+      ports: [{protocol: TCP, port: 5432}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: purger-egress, namespace: private-ai-lab}
+spec:
+  podSelector: {matchLabels: {app: pai-purger}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector: {matchLabels: {app: keycloak}}
+      ports: [{protocol: TCP, port: 8443}]
+    - to:
+        - podSelector: {matchLabels: {app: pai-postgres}}
+      ports: [{protocol: TCP, port: 5432}]

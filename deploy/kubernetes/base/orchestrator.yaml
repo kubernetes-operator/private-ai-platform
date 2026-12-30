@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-orchestrator
+  namespace: ai-core
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: ai-orchestrator}
+  template:
+    metadata:
+      labels: {app: ai-orchestrator}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          # Placeholder: intentionally not a deployable image.
+          image: registry.local.cloud:5000/private-ai/orchestrator:REPLACE_WITH_APPROVED_DIGEST
+          ports: [{containerPort: 8000}]
+          envFrom: [{configMapRef: {name: ai-orchestrator-config}}]
+          resources:
+            requests: {cpu: 500m, memory: 512Mi}
+            limits: {cpu: '2', memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8000}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-orchestrator
+  namespace: ai-core
+spec:
+  selector: {app: ai-orchestrator}
+  ports: [{port: 8000, targetPort: 8000}]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ai-orchestrator-config
+  namespace: ai-core
+data:
+  AI_MODE: airgap
+  OIDC_ISSUER: https://identity.local.cloud/realms/private-ai
+  OIDC_JWKS_URL: https://identity.local.cloud/realms/private-ai/protocol/openid-connect/certs
+  OIDC_AUDIENCE: private-ai-api
+  OIDC_CLIENT_ID: private-ai-desktop
+  OLLAMA_URL: http://ollama.ai-model.svc.cluster.local:11434
+  OLLAMA_MODEL: gemma4:e2b
+  AI_CONTEXT: '4096'
+  AI_MAX_OUTPUT: '768'
+  AI_MAX_QUEUE: '8'

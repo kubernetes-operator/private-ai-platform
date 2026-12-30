@@ -1,0 +1,12 @@
+:root { font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --fg: #1f2933; --muted: #6b7280; --line: #e5e7eb; --accent: #2f5f8f; --danger: #b42318; --bg: #fff; }
+@media (prefers-color-scheme: dark) { :root { --fg: #e5e7eb; --muted: #9aa3ae; --line: #2c3137; --accent: #6b9bd1; --danger: #f97066; --bg: #16191d; } }
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); }
+body { display: flex; align-items: center; justify-content: center; }
+.card { border: 1px solid var(--line); border-radius: 12px; padding: 28px 36px; width: min(440px, 90vw); display: flex; flex-direction: column; gap: 12px; }
+h1 { margin: 0; font-size: 22px; } p { margin: 0; }
+label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+input { font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+button { font: inherit; padding: 9px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+.muted { color: var(--muted); } .small { font-size: 12px; } .error { color: var(--danger); }
+summary { cursor: pointer; font-size: 13px; margin-bottom: 6px; }

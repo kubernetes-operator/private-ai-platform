@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - 10-pki.yaml
+  - 20-keycloak.yaml
+  - 25-postgres.yaml
+  - 30-orchestrator.yaml
+  - 35-purger.yaml
+  - 40-networkpolicy.yaml
+  - 41-cilium-nodelocaldns.yaml
+configMapGenerator:
+  - name: keycloak-realm
+    namespace: private-ai-lab
+    files: [private-ai-realm.json]
+  - name: pai-postgres-init
+    namespace: private-ai-lab
+    files: [000_init_roles.sh, 001_sessions_rls.sql, 002_purger.sql]
+generatorOptions:
+  disableNameSuffixHash: true
