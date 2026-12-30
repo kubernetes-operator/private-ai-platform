@@ -16,3 +16,8 @@ wheelhouse/*
 deploy/lab/out/
 deploy/lab/lab.env
 deploy/lab/backup/
+
+# Claude Code local files
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/*.local.md
